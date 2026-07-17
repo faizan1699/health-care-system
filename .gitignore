@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+backend/node_modules/
+
+# Next.js
+.next/
+out/
+
+# Build output
+backend/dist/
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+backend/.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+*.log
+
+# Logs
+logs/
+*.logs
+
+# Testing
+coverage/
+
+# Prisma
+backend/prisma/migrations/
+
+# Misc
+*.tsbuildinfo
+next-env.d.ts

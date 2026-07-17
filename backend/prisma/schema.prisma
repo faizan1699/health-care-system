@@ -1,0 +1,463 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Gender {
+  male
+  female
+  other
+}
+
+enum AppointmentStatus {
+  scheduled
+  confirmed
+  in_progress
+  completed
+  cancelled
+  no_show
+}
+
+enum AppointmentType {
+  in_person
+  video
+  phone
+}
+
+enum InvoiceStatus {
+  draft
+  pending
+  paid
+  overdue
+  cancelled
+  refunded
+}
+
+enum LabStatus {
+  ordered
+  sample_collected
+  processing
+  completed
+  cancelled
+}
+
+enum NotificationType {
+  info
+  success
+  warning
+  error
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  logo      String?
+  domain    String?  @unique
+  settings  Json?    @default("{}")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  users          User[]
+  roles          Role[]
+  departments    Department[]
+  patients       Patient[]
+  doctors        Doctor[]
+  appointments   Appointment[]
+  pharmacyItems  PharmacyItem[]
+  inventoryItems InventoryItem[]
+  invoices       Invoice[]
+  labReports     LabReport[]
+  messages       Message[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+
+  @@index([slug])
+  @@map("organizations")
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String
+  fullName       String
+  avatarUrl      String?
+  phone          String?
+  organizationId String
+  departmentId   String?
+  roleId         String
+  isActive       Boolean   @default(true)
+  isMfaEnabled   Boolean   @default(false)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  organization         Organization  @relation(fields: [organizationId], references: [id])
+  department           Department?   @relation(fields: [departmentId], references: [id])
+  role                 Role          @relation(fields: [roleId], references: [id])
+  doctor               Doctor?
+  createdAppointments  Appointment[] @relation("CreatedBy")
+  createdInvoices      Invoice[]     @relation("CreatedByInvoice")
+  performedLabReports  LabReport[]   @relation("PerformedBy")
+  reviewedLabReports   LabReport[]   @relation("ReviewedBy")
+  sentMessages         Message[]     @relation("Sender")
+  receivedMessages     Message[]     @relation("Receiver")
+  notifications        Notification[]
+  auditLogs            AuditLog[]
+
+  @@unique([email, organizationId])
+  @@index([organizationId])
+  @@index([email])
+  @@map("users")
+}
+
+model Role {
+  id             String   @id @default(cuid())
+  name           String
+  slug           String
+  description    String?
+  organizationId String
+  isSystem       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id])
+  users        User[]
+  permissions  RolePermission[]
+
+  @@unique([slug, organizationId])
+  @@index([organizationId])
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  module      String
+  description String?
+  createdAt   DateTime @default(now())
+
+  roles RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model Department {
+  id             String   @id @default(cuid())
+  name           String
+  slug           String
+  description    String?
+  organizationId String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  users        User[]
+  doctors      Doctor[]
+  appointments Appointment[]
+  labReports   LabReport[]   @relation("DeptLabReport")
+
+  @@unique([slug, organizationId])
+  @@index([organizationId])
+  @@map("departments")
+}
+
+model Patient {
+  id               String   @id @default(cuid())
+  organizationId   String
+  firstName        String
+  lastName         String
+  dateOfBirth      DateTime
+  gender           Gender
+  phone            String?
+  email            String?
+  address          String?
+  bloodGroup       String?
+  allergies        String?
+  medicalHistory   String?
+  emergencyContact String?
+  emergencyPhone   String?
+  avatarUrl        String?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  deletedAt        DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  appointments Appointment[]
+  invoices     Invoice[]
+  labReports   LabReport[]
+
+  @@index([organizationId])
+  @@index([firstName, lastName])
+  @@map("patients")
+}
+
+model Doctor {
+  id                String   @id @default(cuid())
+  organizationId    String
+  userId            String?  @unique
+  firstName         String
+  lastName          String
+  specialization    String
+  licenseNumber     String
+  phone             String
+  email             String
+  departmentId      String
+  consultationFee   Float    @default(0)
+  availableDays     String[]
+  availableTimeStart String?
+  availableTimeEnd  String?
+  maxPatientsPerDay Int      @default(20)
+  qualification     String
+  experience        Int      @default(0)
+  bio               String?
+  avatarUrl         String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  deletedAt         DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  department   Department   @relation(fields: [departmentId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+  appointments Appointment[]
+  labReports   LabReport[]
+
+  @@index([organizationId])
+  @@index([departmentId])
+  @@map("doctors")
+}
+
+model Appointment {
+  id                String            @id @default(cuid())
+  organizationId    String
+  patientId         String
+  doctorId          String
+  departmentId      String
+  date              DateTime
+  startTime         String
+  endTime           String
+  status            AppointmentStatus @default(scheduled)
+  type              AppointmentType   @default(in_person)
+  reason            String?
+  notes             String?
+  cancellationReason String?
+  createdById       String
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  patient      Patient      @relation(fields: [patientId], references: [id])
+  doctor       Doctor       @relation(fields: [doctorId], references: [id])
+  department   Department   @relation(fields: [departmentId], references: [id])
+  createdBy    User         @relation("CreatedBy", fields: [createdById], references: [id])
+  invoice      Invoice?
+
+  @@index([organizationId])
+  @@index([doctorId])
+  @@index([patientId])
+  @@index([date])
+  @@index([status])
+  @@map("appointments")
+}
+
+model PharmacyItem {
+  id                  String   @id @default(cuid())
+  organizationId      String
+  name                String
+  genericName         String?
+  category            String
+  dosageForm          String
+  strength            String
+  manufacturer        String?
+  price               Float
+  quantity            Int
+  reorderLevel        Int      @default(10)
+  batchNumber         String?
+  expiryDate          DateTime?
+  requiresPrescription Boolean @default(false)
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([name])
+  @@map("pharmacy_items")
+}
+
+model InventoryItem {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  category       String
+  quantity       Int
+  unit           String
+  reorderLevel   Int      @default(10)
+  price          Float
+  supplier       String?
+  location       String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([category])
+  @@map("inventory_items")
+}
+
+model Invoice {
+  id             String        @id @default(cuid())
+  organizationId String
+  invoiceNumber  String
+  patientId      String
+  appointmentId  String?       @unique
+  items          Json
+  subtotal       Float
+  tax            Float         @default(0)
+  discount       Float         @default(0)
+  total          Float
+  status         InvoiceStatus @default(draft)
+  dueDate        DateTime?
+  paidAt         DateTime?
+  paymentMethod  String?
+  notes          String?
+  createdById    String
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  patient      Patient      @relation(fields: [patientId], references: [id])
+  appointment  Appointment? @relation(fields: [appointmentId], references: [id])
+  createdBy    User         @relation("CreatedByInvoice", fields: [createdById], references: [id])
+
+  @@unique([invoiceNumber, organizationId])
+  @@index([organizationId])
+  @@index([patientId])
+  @@index([status])
+  @@map("invoices")
+}
+
+model LabReport {
+  id             String    @id @default(cuid())
+  organizationId String
+  patientId      String
+  doctorId       String
+  departmentId   String?
+  appointmentId  String?
+  testName       String
+  testCategory   String
+  result         String
+  normalRange    String?
+  status         LabStatus @default(ordered)
+  sampleId       String?
+  notes          String?
+  performedById  String?
+  reviewedById   String?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], map: "fk_lab_org")
+  patient      Patient      @relation(fields: [patientId], references: [id])
+  doctor       Doctor       @relation(fields: [doctorId], references: [id])
+  department   Department?  @relation("DeptLabReport", fields: [departmentId], references: [id])
+  performedBy  User?        @relation("PerformedBy", fields: [performedById], references: [id])
+  reviewedBy   User?        @relation("ReviewedBy", fields: [reviewedById], references: [id])
+
+  @@index([organizationId])
+  @@index([patientId])
+  @@index([status])
+  @@map("lab_reports")
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  organizationId String
+  senderId       String
+  receiverId     String?
+  conversationId String?
+  content        String
+  attachments    String[]
+  isRead         Boolean  @default(false)
+  readAt         DateTime?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  sender       User         @relation("Sender", fields: [senderId], references: [id])
+  receiver     User?        @relation("Receiver", fields: [receiverId], references: [id])
+
+  @@index([organizationId])
+  @@index([senderId])
+  @@index([receiverId])
+  @@index([conversationId])
+  @@map("messages")
+}
+
+model Notification {
+  id             String           @id @default(cuid())
+  organizationId String
+  userId         String
+  title          String
+  message        String
+  type           NotificationType @default(info)
+  link           String?
+  isRead         Boolean          @default(false)
+  readAt         DateTime?
+  createdAt      DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([isRead])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  action         String
+  entity         String
+  entityId       String
+  changes        Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
